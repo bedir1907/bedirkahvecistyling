@@ -1,5 +1,4 @@
 import type { Metadata } from "next"
-import Link from "next/link"
 import CategoryShowcase from "@/components/store/CategoryShowcase"
 import CollectionSection from "@/components/store/CollectionSection"
 import HeroSection from "@/components/store/HeroSection"
@@ -8,16 +7,9 @@ import DiscountedProducts from "@/components/store/DiscountedProducts"
 import StoreFooter from "@/components/store/StoreFooter"
 import { prisma } from "@/lib/prisma"
 import JsonLd from "@/components/seo/JsonLd"
-import { categoryPath, organizationJsonLd, pageMetadata, SITE_DESCRIPTION, SITE_NAME, websiteJsonLd } from "@/lib/seo"
+import { organizationJsonLd, pageMetadata, SITE_DESCRIPTION, SITE_NAME, websiteJsonLd } from "@/lib/seo"
 
 export const revalidate = 60
-
-const primaryCategories = [
-  { slug: "pantolon", label: "Baggy Pantolon" },
-  { slug: "tisort", label: "Oversize Tişört" },
-  { slug: "gomlek", label: "Erkek Gömlek" },
-  { slug: "muslin-gomlek", label: "Müslin Gömlek" },
-]
 
 export const metadata: Metadata = {
   ...pageMetadata({
@@ -29,7 +21,7 @@ export const metadata: Metadata = {
 }
 
 export default async function Home() {
-  const [settings, rawCollections, social, activeCategories] = await Promise.all([
+  const [settings, rawCollections, social] = await Promise.all([
     prisma.homepageSettings.findFirst({
       where: { isActive: true },
       orderBy: { id: "asc" },
@@ -73,14 +65,7 @@ export default async function Home() {
         },
       })
       .catch(() => null),
-    prisma.category.findMany({
-      where: { isActive: true, slug: { in: primaryCategories.map(({ slug }) => slug) } },
-      select: { slug: true },
-    }),
   ])
-
-  const activeSlugs = new Set(activeCategories.map(({ slug }) => slug))
-  const featuredCategories = primaryCategories.filter(({ slug }) => activeSlugs.has(slug))
 
   const sameAs = social
     ? [
@@ -110,16 +95,6 @@ export default async function Home() {
     <main className="min-h-screen bg-white text-black">
       <JsonLd data={[organizationJsonLd(sameAs), websiteJsonLd()]} />
       <HeroSection initialSettings={settings} />
-
-      {featuredCategories.length > 0 && (
-        <nav aria-label="Öne çıkan kategoriler" className="mx-auto flex max-w-7xl flex-wrap gap-3 px-4 py-6">
-          {featuredCategories.map(({ slug, label }) => (
-            <Link key={slug} href={categoryPath(slug)} className="border border-black/15 px-4 py-2 text-sm font-medium hover:border-black">
-              {label}
-            </Link>
-          ))}
-        </nav>
-      )}
 
       {(settings?.collectionsEnabled ?? true) && collections.length > 0 && (
         <CollectionSection collections={collections} />
