@@ -23,11 +23,19 @@ type Customer = {
 // Bu slug'lar navbar'da sabit olarak zaten var, kategorilerden tekrar gelmesin
 const VIRTUAL_SLUGS = ["new-season", "indirimdekiler"]
 
+const FEATURED_COLLECTIONS = [
+  { slug: "new-season", label: "Yeni Sezon" },
+  { slug: "indirimdekiler", label: "İndirimdekiler" },
+  { slug: "pantolon", label: "Baggy Pantolon" },
+  { slug: "tisort", label: "Oversize Tişört" },
+  { slug: "gomlek", label: "Erkek Gömlek" },
+]
+
 export default function StoreNavbar() {
   const pathname = usePathname()
   const router = useRouter()
 
-  const [categories, setCategories] = useState<Category[]>([])
+  const [categories, setCategories] = useState<Category[] | null>(null)
   const [mounted, setMounted] = useState(false)
   const [customer, setCustomer] = useState<Customer>(null)
   const [customerLoading, setCustomerLoading] = useState(true)
@@ -65,8 +73,8 @@ export default function StoreNavbar() {
   useEffect(() => {
     fetch("/api/categories")
       .then(r => r.json())
-      .then(d => setCategories(Array.isArray(d) ? d : []))
-      .catch(() => setCategories([]))
+      .then(data => { if (Array.isArray(data)) setCategories(data) })
+      .catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -83,7 +91,10 @@ export default function StoreNavbar() {
   }, [pathname])
 
   // Sanal kategorileri filtrele
-  const realCategories = categories.filter(cat => !VIRTUAL_SLUGS.includes(cat.slug))
+  const realCategories = categories?.filter(cat => !VIRTUAL_SLUGS.includes(cat.slug)) ?? []
+  const featuredCollections = FEATURED_COLLECTIONS.filter(({ slug }) =>
+    !categories || VIRTUAL_SLUGS.includes(slug) || categories.some(category => category.slug === slug)
+  )
 
   function isActive(slug: string) { return pathname === `/category/${slug}` }
 
@@ -112,10 +123,10 @@ export default function StoreNavbar() {
     <>
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-black/10">
         <div className="max-w-7xl mx-auto px-4">
-          <div className="h-16 md:h-[72px] flex items-center justify-between gap-4">
+          <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4">
 
             {/* Sol */}
-            <div className="flex items-center gap-3 md:gap-6 min-w-0">
+            <div className="col-start-1 row-start-1 flex h-16 min-w-0 items-center gap-3 md:h-[72px] md:gap-6">
               <button
                 type="button"
                 onClick={openMenu}
@@ -142,8 +153,33 @@ export default function StoreNavbar() {
               </Link>
             </div>
 
+            <nav
+              aria-label="Öne çıkan koleksiyonlar"
+              className="no-scrollbar col-span-3 row-start-2 min-w-0 overflow-x-auto pb-2 min-[900px]:col-span-1 min-[900px]:col-start-2 min-[900px]:row-start-1 min-[900px]:pb-0"
+            >
+              <div className="flex w-max min-w-full items-center gap-1.5 min-[900px]:justify-center">
+                {featuredCollections.map(({ slug, label }) => {
+                  const active = isActive(slug)
+                  return (
+                    <Link
+                      key={slug}
+                      href={`/category/${slug}`}
+                      aria-current={active ? "page" : undefined}
+                      className={`whitespace-nowrap border px-2.5 py-2 text-xs font-medium transition focus-visible:-outline-offset-2 min-[900px]:px-2 min-[900px]:text-[13px] lg:px-3 ${
+                        active
+                          ? "border-black bg-black text-white min-[900px]:border-transparent min-[900px]:bg-black/5 min-[900px]:text-black"
+                          : "border-black/10 text-black/70 hover:bg-black/5 hover:text-black min-[900px]:border-transparent"
+                      }`}
+                    >
+                      {label}
+                    </Link>
+                  )
+                })}
+              </div>
+            </nav>
+
             {/* Sağ */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="col-start-3 row-start-1 flex shrink-0 items-center gap-2">
               <button type="button" onClick={() => setSearchOpen(true)} className={iconBtn} aria-label="Ara">
                 <Search size={17} />
               </button>
