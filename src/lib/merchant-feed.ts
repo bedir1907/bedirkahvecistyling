@@ -12,12 +12,32 @@
  *  - `oldPrice > price` ise ürün indirimlidir (sitede eski fiyat üstü çizili).
  */
 
+import { createHash } from "node:crypto"
 import { foldKey, normalizeCaps } from "./text"
 import { productPath } from "./product-url"
 
 export { normalizeCaps }
 
 export const MERCHANT_BRAND = "Bedir Kahveci Styling"
+
+// Yeni yazılan katalog metinlerini Google'a doğru kaynak etiketiyle gönder.
+// Metin sonradan düzenlenirse eski parmak izi yeni metni işaretlemez.
+const generatedDescriptions: Record<string, string> = {
+  "baggy-kumas-krem-pantolon": "a81f6093886922b538ce57bb14423843a004f2c3f60549fb45b128d2cb0d5f26",
+  "kumas-baggy-pantolon-beyaz": "80bd2873937ef58092ad4a06711fc3328a81b932374f39b823fa9a0b7153004f",
+  "kumas-baggy-pantolon-siyah": "38c9290bd730d29c446312e26298b122ef300065322ff6ffc27103f6c964034b",
+  "lacivert-baggy-kumas-pantolon-2": "cee4189ddcb4afe242deafd727b31fc9ef3ac058544d90ced6924a40b2270be7",
+  "oversize-tisort-beyaz": "7369d85b45a59d32afe1313548621684ed13e6869847a4e2d9b3ab4a24de44d9",
+  "oversize-tisort-kahverengi": "3a483a12f0e2868adf6b70ad0d7253814af3bad4840ea1c41ff9b437da3f29d3",
+  "oversize-tisort-lacivert": "3de4350d22cfdd3fb8f39210cfd6bce50080485f211216f5ab1b1e3b334ce150",
+  "oversize-tisort-siyah": "ba86ed9c7873555d94257bdd51b27ea1b081d3a955d9ffe68602005bfdc56036",
+  "rtr-cizgili-muslim-keten-gomlek-bordo": "9499507d0aab830883229a421ec0b644c291e35265a99c76a17349b95eac5f14",
+}
+const generatedTitles = new Set([
+  "Erkek Lacivert Pileli Baggy Kumaş Pantolon",
+  "Erkek Lacivert Baggy Kumaş Pantolon RETRO1",
+  "Erkek Oversize Tişört",
+])
 
 export function getSiteBaseUrl() {
   const raw = (process.env.NEXT_PUBLIC_SITE_URL || "").trim().replace(/\/+$/, "")
@@ -26,10 +46,8 @@ export function getSiteBaseUrl() {
 }
 
 export type FeedVariant = {
-  id: number
   size: string
   stock: number
-  sku: string | null
 }
 
 export type FeedImage = {
@@ -116,6 +134,15 @@ function idPart(value: string): string {
   return foldKey(value).replace(/\s+/g, "-").toUpperCase() || "X"
 }
 
+export function merchantGroupId(product: Pick<FeedProduct, "groupCode" | "productCode">): string {
+  return truncate(idPart(product.groupCode || product.productCode), 50)
+}
+
+export function merchantItemId(productCode: string, size?: string): string {
+  const code = idPart(productCode)
+  return truncate(size ? `${code}-${idPart(size)}` : code, 50)
+}
+
 // ── URL yardımcıları ─────────────────────────────────────────────────────────
 
 function absoluteUrl(url: string | null | undefined, baseUrl: string): string | null {
@@ -150,7 +177,7 @@ const CATEGORY_RULES: Array<{ match: RegExp; id: string }> = [
   { match: /ceket|mont|kaban|blazer|parka|palto|trenckot|yagmurluk/, id: "5598" },
   { match: /yelek/, id: "203" },
   {
-    match: /gomlek|muslim|tisort|t shirt|tshirt|sweat|hirka|kazak|triko|polo|atlet|bluz|hoodie|kapson|body/,
+    match: /gomlek|musli[mn]|tisort|t shirt|tshirt|sweat|hirka|kazak|triko|polo|atlet|bluz|hoodie|kapson|body/,
     id: "212",
   },
   { match: /aksesuar|kemer|sapka|bere|atki|kravat|cuzdan|canta|corap/, id: "167" },
@@ -188,11 +215,21 @@ function tag(name: string, value: string | number | null | undefined): string {
   return `      <g:${name}>${escapeXml(String(value))}</g:${name}>\n`
 }
 
+function contentTag(field: "title" | "description", value: string, generated: boolean): string {
+  if (!generated) return tag(field, value)
+  return `      <g:structured_${field}>\n` +
+    tag("digital_source_type", "trained_algorithmic_media") +
+    tag("content", value) +
+    `      </g:structured_${field}>\n`
+}
+
 type ItemInput = {
   id: string
   groupId: string
   title: string
   description: string
+  generatedTitle: boolean
+  generatedDescription: boolean
   link: string
   imageLink: string
   additionalImages: string[]
@@ -203,7 +240,6 @@ type ItemInput = {
   productType: string
   color: string | null
   size: string | null
-  mpn: string
   shippingPrice: number | null
 }
 
@@ -212,8 +248,8 @@ function renderItem(item: ItemInput): string {
   let xml = "    <item>\n"
   xml += tag("id", item.id)
   xml += tag("item_group_id", item.groupId)
-  xml += tag("title", item.title)
-  xml += tag("description", item.description)
+  xml += contentTag("title", item.title, item.generatedTitle)
+  xml += contentTag("description", item.description, item.generatedDescription)
   xml += tag("link", item.link)
   xml += tag("image_link", item.imageLink)
   for (const extra of item.additionalImages) {
@@ -228,8 +264,6 @@ function renderItem(item: ItemInput): string {
   }
   xml += tag("brand", MERCHANT_BRAND)
   xml += tag("condition", "new")
-  xml += tag("mpn", item.mpn)
-  xml += tag("identifier_exists", "no")
   xml += tag("google_product_category", item.googleCategory)
   xml += tag("product_type", item.productType)
   xml += tag("gender", "male")
@@ -237,7 +271,6 @@ function renderItem(item: ItemInput): string {
   xml += tag("color", item.color)
   if (item.size) {
     xml += tag("size", item.size)
-    xml += tag("size_system", "TR")
   }
   if (item.shippingPrice !== null) {
     xml += "      <g:shipping>\n"
@@ -275,10 +308,10 @@ export function buildMerchantFeedXml(products: FeedProduct[], options: FeedOptio
 
     const name = normalizeCaps(product.name)
     const color = product.color ? normalizeCaps(product.color) : null
-    const categoryName =
-      categoryLookup.get(foldKey(product.category)) ?? normalizeCaps(product.category)
+    const categoryName = normalizeCaps(categoryLookup.get(foldKey(product.category)) ?? product.category)
     const productType = categoryName ? `Erkek Giyim > ${categoryName}` : "Erkek Giyim"
-    const googleCategory = mapGoogleCategory(product.category)
+    const categoryId = mapGoogleCategory(product.category)
+    const googleCategory = categoryId === "1604" ? mapGoogleCategory(name) : categoryId
 
     const baseTitle =
       color && !foldKey(name).includes(foldKey(color)) ? `${name} - ${color}` : name
@@ -292,11 +325,11 @@ export function buildMerchantFeedXml(products: FeedProduct[], options: FeedOptio
       5000
     )
 
-    const groupId = truncate(idPart(product.groupCode || product.productCode), 50)
+    const groupId = merchantGroupId(product)
     const productLink = `${baseUrl}${productPath(product.slug, product.id)}`
 
     // Aynı beden birden fazla kez girilmişse stokları birleştir
-    const sizeMap = new Map<string, { size: string; stock: number; sku: string | null }>()
+    const sizeMap = new Map<string, { size: string; stock: number }>()
     for (const variant of product.productVariants) {
       const size = (variant.size || "").trim()
       if (!size) continue
@@ -304,9 +337,8 @@ export function buildMerchantFeedXml(products: FeedProduct[], options: FeedOptio
       const existing = sizeMap.get(key)
       if (existing) {
         existing.stock += Math.max(0, variant.stock || 0)
-        existing.sku = existing.sku || variant.sku
       } else {
-        sizeMap.set(key, { size, stock: Math.max(0, variant.stock || 0), sku: variant.sku })
+        sizeMap.set(key, { size, stock: Math.max(0, variant.stock || 0) })
       }
     }
     const variants = [...sizeMap.values()].sort((a, b) => sizeRank(a.size) - sizeRank(b.size))
@@ -317,9 +349,13 @@ export function buildMerchantFeedXml(products: FeedProduct[], options: FeedOptio
         : Math.max(0, options.shipping.fee)
       : null
 
+    const originalDescriptionHash = generatedDescriptions[product.slug]
     const common = {
       groupId,
       description,
+      generatedTitle: generatedTitles.has(product.name.trim()),
+      generatedDescription: Boolean(originalDescriptionHash) &&
+        createHash("sha256").update(product.description.trim()).digest("hex") === originalDescriptionHash,
       imageLink,
       additionalImages,
       price: product.price,
@@ -334,12 +370,11 @@ export function buildMerchantFeedXml(products: FeedProduct[], options: FeedOptio
       items.push(
         renderItem({
           ...common,
-          id: truncate(idPart(product.productCode), 50),
+          id: merchantItemId(product.productCode),
           title: truncate(baseTitle, 150),
           link: productLink,
           inStock: product.stock > 0,
           size: null,
-          mpn: product.productCode,
         })
       )
       continue
@@ -349,12 +384,11 @@ export function buildMerchantFeedXml(products: FeedProduct[], options: FeedOptio
       items.push(
         renderItem({
           ...common,
-          id: truncate(`${idPart(product.productCode)}-${idPart(variant.size)}`, 50),
+          id: merchantItemId(product.productCode, variant.size),
           title: truncate(`${baseTitle} - Beden ${variant.size}`, 150),
-          link: `${productLink}?size=${encodeURIComponent(variant.size)}`,
+          link: `${baseUrl}${productPath(product.slug, product.id, { size: variant.size })}`,
           inStock: variant.stock > 0,
           size: variant.size,
-          mpn: variant.sku?.trim() || product.productCode,
         })
       )
     }

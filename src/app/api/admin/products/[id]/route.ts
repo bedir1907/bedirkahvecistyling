@@ -323,6 +323,7 @@ export async function PATCH(request: Request, context: Context) {
     revalidatePath(productPath(updated.slug))
     if (current.slug !== updated.slug) revalidatePath(productPath(current.slug))
     revalidatePath("/")
+    revalidatePath("/sitemap.xml")
     revalidatePath("/category/[slug]", "page")
 
     return NextResponse.json(updated)
@@ -358,6 +359,7 @@ export async function DELETE(_: Request, context: Context) {
 
     if (deleted?.slug) revalidatePath(productPath(deleted.slug))
     revalidatePath("/")
+    revalidatePath("/sitemap.xml")
     revalidatePath("/category/[slug]", "page")
 
     return NextResponse.json({ success: true })

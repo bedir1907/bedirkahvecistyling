@@ -70,6 +70,7 @@ export async function PATCH(request: Request, context: Context) {
     }
 
     revalidatePath("/")
+    revalidatePath("/sitemap.xml")
     revalidatePath("/category/[slug]", "page")
 
     return NextResponse.json(category)
@@ -90,6 +91,7 @@ export async function DELETE(_: Request, context: Context) {
     await prisma.category.delete({ where: { id: Number(id) } })
 
     revalidatePath("/")
+    revalidatePath("/sitemap.xml")
     revalidatePath("/category/[slug]", "page")
 
     return NextResponse.json({ success: true })

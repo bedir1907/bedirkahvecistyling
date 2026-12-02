@@ -9,7 +9,7 @@ import type { Metadata } from "next"
 
 export const SITE_NAME = "Bedir Kahveci Styling"
 export const SITE_DESCRIPTION =
-  "Bedir Kahveci Styling ile modern erkek giyim: sade, güçlü ve güven veren bir alışveriş deneyimi. Güvenli ödeme ve kolay iade."
+  "Bedir Kahveci Styling erkek giyim koleksiyonunda baggy kumaş pantolon, oversize tişört, sweatshirt, gömlek ve ceket modellerini keşfet."
 export const SITE_LOCALE = "tr_TR"
 export const SITE_EMAIL = "info@bedirkahvecistyling.com"
 export const SITE_PHONE = "+90 553 136 12 61"

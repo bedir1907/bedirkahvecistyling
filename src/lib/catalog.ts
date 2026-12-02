@@ -250,7 +250,11 @@ export const getCategoryProducts = cache(async (slug: string): Promise<ListingPr
     const data = await getCategoryPageData(slug)
     if (!data) return []
     // Ürünler kategoriye ad üzerinden bağlı (Product.category = Category.name)
-    where = { isActive: true, category: data.category.name }
+    const muslin = slug === "gomlek" ? await getCategoryRecord("muslin-gomlek") : null
+    where = {
+      isActive: true,
+      category: muslin ? { in: [data.category.name, muslin.name] } : data.category.name,
+    }
   }
 
   const rows = await prisma.product.findMany({

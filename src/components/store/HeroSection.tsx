@@ -160,7 +160,9 @@ export default function HeroSection({ initialSettings }: { initialSettings: Home
             </p>
 
             <h1 className="text-4xl md:text-6xl lg:text-7xl font-semibold leading-[1.02] tracking-tight mb-5">
-              {settings?.heroTitle || "Tarzını Yükselt"}
+              {settings?.heroTitle && !/^bedir\s*kahveci\s+styling$/i.test(settings.heroTitle.trim())
+                ? settings.heroTitle
+                : "Modern Erkek Giyim"}
             </h1>
 
             <p className="text-gray-600 text-lg md:text-xl leading-8 max-w-2xl mb-8">

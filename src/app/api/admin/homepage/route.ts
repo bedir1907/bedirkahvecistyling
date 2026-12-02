@@ -147,6 +147,7 @@ export async function PATCH(request: Request) {
       })
 
       revalidatePath("/")
+      revalidatePath("/sitemap.xml")
       return NextResponse.json(created)
     }
 
@@ -158,6 +159,7 @@ export async function PATCH(request: Request) {
     })
 
     revalidatePath("/")
+    revalidatePath("/sitemap.xml")
 
     return NextResponse.json(updated)
   } catch (error) {

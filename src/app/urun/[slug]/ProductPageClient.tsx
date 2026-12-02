@@ -90,6 +90,7 @@ type Product = ProductPageProduct
 type Props = {
   /** Sunucuda çekilen ürün verisi — ilk HTML bununla render edilir (SEO). */
   initialProduct: Product
+  initialSize: string | null
   /** Aktif koleksiyondan "sepette %X" indirimi */
   collectionDiscount: number | null
   /** Açıklama boşsa gösterilecek otomatik açıklama */
@@ -162,7 +163,7 @@ function replaceSizeInUrl(size?: string) {
 }
 
 // ── Sayfa bileşeni ────────────────────────────────────────────────────────────
-export default function ProductPageClient({ initialProduct, collectionDiscount, autoDescription, imageAlt, related }: Props) {
+export default function ProductPageClient({ initialProduct, initialSize, collectionDiscount, autoDescription, imageAlt, related }: Props) {
   const hydrated = useHydrated()
   const addToCart = useCartStore((state) => state.addToCart)
   const cart = useCartStore((state) => state.cart)
@@ -180,31 +181,21 @@ export default function ProductPageClient({ initialProduct, collectionDiscount, 
   const [selectedIndex, setSelectedIndex] = useState<number>(0)
   const [toastVisible, setToastVisible] = useState(false)
 
-  // ?from / ?size sorgu parametreleri. useSearchParams kullanılmıyor — ISR sayfasında içeriği
-  // istemci render'ına düşürürdü. Sunucuda "" (varsayılan beden), hydrate sonrası gerçek değer.
+  // Beden ilk HTML'de sunucudan, kategoriye dönüş bilgisi tarayıcı adresinden gelir.
   const search = useSyncExternalStore(noopSubscribe, () => window.location.search, () => "")
   const queryParams = useMemo(() => new URLSearchParams(search), [search])
   const from = queryParams.get("from")
-  const querySize = queryParams.get("size")
 
   // Lightbox
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false)
 
-  // Geçerli beden: kullanıcı seçimi > ?size (stokta ise) > stoğu en az olan beden
+  // Bağlantıdaki beden tükenmiş olsa bile seçili kalır.
   const selectedSize = useMemo(() => {
-    const isAvailable = (size: string | null) =>
-      Boolean(size && product.productVariants.some((v) => v.size === size && v.stock > 0))
-    if (chosenSize && isAvailable(chosenSize)) return chosenSize
-    if (querySize && isAvailable(querySize)) return querySize
+    const requestedSize = chosenSize ?? initialSize
+    if (requestedSize && product.productVariants.some((v) => v.size === requestedSize)) return requestedSize
     return defaultSize(product.productVariants)
-  }, [chosenSize, querySize, product.productVariants])
-
-  // Seçili beden adres çubuğunda ?size olarak tutulur (paylaşılan link aynı bedeni açar)
-  useEffect(() => {
-    if (!hydrated) return
-    replaceSizeInUrl(selectedSize)
-  }, [hydrated, selectedSize])
+  }, [chosenSize, initialSize, product.productVariants])
 
   // İlk yüklemede: son görüntülenenler + güncel stok/fiyat
   useEffect(() => {
@@ -218,14 +209,13 @@ export default function ProductPageClient({ initialProduct, collectionDiscount, 
       category: initialProduct.category,
     })
 
-    // Sayfa ISR ile ~60 sn önbellekte; stok/fiyatı arka planda tazele.
+    // Sayfa tarayıcıda önbellekten açılmışsa stok ve fiyatı tazele.
     const controller = new AbortController()
     fetch(`/api/products/${initialProduct.id}`, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((fresh: Partial<Product> | null) => {
         if (!fresh || !Array.isArray(fresh.productVariants)) return
         const variants = sortVariants(fresh.productVariants)
-        // (Seçili beden bu arada tükendiyse selectedSize otomatik başka bedene geçer)
         setProduct((prev) => ({
           ...prev,
           price: typeof fresh.price === "number" ? fresh.price : prev.price,
@@ -293,6 +283,7 @@ export default function ProductPageClient({ initialProduct, collectionDiscount, 
     const variant = product.productVariants.find((item) => item.size === size)
     if (!variant || variant.stock <= 0) return
     setChosenSize(size)
+    replaceSizeInUrl(size)
   }
 
   function handleAddToCart() {
@@ -536,6 +527,7 @@ export default function ProductPageClient({ initialProduct, collectionDiscount, 
                         key={variant.id}
                         type="button"
                         disabled={isOut}
+                        aria-pressed={isSelected}
                         onClick={() => handleSelectSize(variant.size)}
                         className={`min-w-16 px-4 py-3 border text-sm font-medium transition ${
                           isSelected

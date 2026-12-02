@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next"
 import { prisma } from "@/lib/prisma"
 import { absoluteUrl, categoryPath, collectionPath, productPath } from "@/lib/seo"
 
-export const revalidate = 3600
+export const revalidate = 300
 
 // Veritabanında kaydı olmayan, kod içinde tanımlı ürün listeleri (bkz. category/[slug]/page.tsx).
 // "en-yeniler" new-season'ın kopyası olduğundan (canonical → new-season) listelenmez.

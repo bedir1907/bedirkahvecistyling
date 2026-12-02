@@ -22,17 +22,12 @@ import {
   type ProductPageData,
 } from "@/lib/product-page"
 import { normalizeCaps } from "@/lib/text"
+import { merchantGroupId, merchantItemId } from "@/lib/merchant-feed"
 import ProductPageClient from "./ProductPageClient"
-
-export const revalidate = 60
-
-// Ürün sayfaları build'de değil ilk istekte üretilir ve ISR ile önbelleğe alınır.
-export async function generateStaticParams() {
-  return []
-}
 
 type Props = {
   params: Promise<{ slug: string }>
+  searchParams: Promise<{ size?: string | string[] }>
 }
 
 function productImageUrls(product: ProductPageData["product"]) {
@@ -104,10 +99,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 }
 
-export default async function ProductPage({ params }: Props) {
-  const { slug } = await params
+export default async function ProductPage({ params, searchParams }: Props) {
+  const [{ slug }, { size }] = await Promise.all([params, searchParams])
   const data = await resolve(slug)
   const { product } = data
+  const requestedSize = typeof size === "string" ? size.trim() : null
+  const initialSize = product.productVariants.find((variant) => variant.size.trim() === requestedSize)?.size ?? null
 
   const [shipping, related] = await Promise.all([
     getShippingSettings(),
@@ -123,65 +120,98 @@ export default async function ProductPage({ params }: Props) {
     ? product.productVariants.reduce((sum, variant) => sum + Math.max(0, variant.stock), 0)
     : data.stock
 
-  const productJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    "@id": `${url}#product`,
+  const makeOffer = (offerUrl: string, inStock: boolean) => ({
+    "@type": "Offer",
+    url: offerUrl,
+    priceCurrency: "TRY",
+    price: product.price,
+    itemCondition: "https://schema.org/NewCondition",
+    availability: inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+    seller: { "@type": "Organization", name: SITE_NAME },
+    ...(product.oldPrice && product.oldPrice > product.price
+      ? {
+          priceSpecification: {
+            "@type": "UnitPriceSpecification",
+            priceType: "https://schema.org/StrikethroughPrice",
+            price: product.oldPrice,
+            priceCurrency: "TRY",
+          },
+        }
+      : {}),
+    ...(shipping
+      ? {
+          shippingDetails: {
+            "@type": "OfferShippingDetails",
+            shippingRate: { "@type": "MonetaryAmount", value: shippingFee, currency: "TRY" },
+            shippingDestination: { "@type": "DefinedRegion", addressCountry: "TR" },
+            deliveryTime: {
+              "@type": "ShippingDeliveryTime",
+              handlingTime: { "@type": "QuantitativeValue", minValue: 1, maxValue: 2, unitCode: "DAY" },
+              transitTime: { "@type": "QuantitativeValue", minValue: 2, maxValue: 5, unitCode: "DAY" },
+            },
+          },
+        }
+      : {}),
+    // Teslimat: /kargo-ve-teslimat (3–7 iş günü). İade: /iade-ve-degisim — teslimden itibaren 14 gün, iade kargo bedeli alıcıya ait.
+    hasMerchantReturnPolicy: {
+      "@type": "MerchantReturnPolicy",
+      applicableCountry: "TR",
+      returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
+      merchantReturnDays: 14,
+      returnMethod: "https://schema.org/ReturnByMail",
+      returnFees: "https://schema.org/ReturnFeesCustomerResponsibility",
+    },
+  })
+  const productDetails = {
     name: seoName,
     description: truncateDescription(product.description, 5000) || autoDescription,
     image: productImageUrls(product),
-    url,
-    sku: product.productCode,
-    mpn: product.productCode,
     category: normalizeCaps(product.category),
-    ...(product.color ? { color: normalizeCaps(product.color) } : {}),
-    ...(product.groupCode ? { inProductGroupWithID: product.groupCode } : {}),
     brand: { "@type": "Brand", name: SITE_NAME },
-    offers: {
-      "@type": "Offer",
-      url,
-      priceCurrency: "TRY",
-      price: product.price,
-      priceValidUntil: new Date(new Date().setFullYear(new Date().getFullYear() + 1))
-        .toISOString()
-        .split("T")[0],
-      itemCondition: "https://schema.org/NewCondition",
-      availability: totalStock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-      seller: { "@type": "Organization", name: SITE_NAME },
-      ...(product.oldPrice && product.oldPrice > product.price
-        ? {
-            priceSpecification: {
-              "@type": "UnitPriceSpecification",
-              priceType: "https://schema.org/StrikethroughPrice",
-              price: product.oldPrice,
-              priceCurrency: "TRY",
-            },
-          }
-        : {}),
-      ...(shipping
-        ? {
-            shippingDetails: {
-              "@type": "OfferShippingDetails",
-              shippingRate: { "@type": "MonetaryAmount", value: shippingFee, currency: "TRY" },
-              shippingDestination: { "@type": "DefinedRegion", addressCountry: "TR" },
-              deliveryTime: {
-                "@type": "ShippingDeliveryTime",
-                handlingTime: { "@type": "QuantitativeValue", minValue: 1, maxValue: 2, unitCode: "DAY" },
-                transitTime: { "@type": "QuantitativeValue", minValue: 2, maxValue: 5, unitCode: "DAY" },
-              },
-            },
-          }
-        : {}),
-      // Teslimat: /kargo-ve-teslimat (3–7 iş günü). İade: /iade-ve-degisim — teslimden itibaren 14 gün, iade kargo bedeli alıcıya ait.
-      hasMerchantReturnPolicy: {
-        "@type": "MerchantReturnPolicy",
-        applicableCountry: "TR",
-        returnPolicyCategory: "https://schema.org/MerchantReturnFiniteReturnWindow",
-        merchantReturnDays: 14,
-        returnMethod: "https://schema.org/ReturnByMail",
-        returnFees: "https://schema.org/ReturnFeesCustomerResponsibility",
-      },
-    },
+    ...(product.color ? { color: normalizeCaps(product.color) } : {}),
+  }
+  const groupId = merchantGroupId(product)
+  const sizeAvailability = new Map<string, boolean>()
+  for (const variant of product.productVariants) {
+    const label = variant.size.trim()
+    if (label) sizeAvailability.set(label, Boolean(sizeAvailability.get(label)) || variant.stock > 0)
+  }
+  const productJsonLd = sizeAvailability.size > 0 ? {
+    "@context": "https://schema.org",
+    "@type": "ProductGroup",
+    name: seoName,
+    description: productDetails.description,
+    productGroupID: groupId,
+    ...(product.siblingProducts.length === 0 ? { url } : {}),
+    variesBy: [
+      "https://schema.org/size",
+      ...(product.siblingProducts.length > 0 ? ["https://schema.org/color"] : []),
+    ],
+    hasVariant: [
+      ...Array.from(sizeAvailability, ([label, inStock]) => {
+        const variantUrl = absoluteUrl(productPath(product.slug, product.id, { size: label }))
+        return {
+          ...productDetails,
+          "@type": "Product",
+          "@id": `${variantUrl}#product`,
+          name: `${seoName} - Beden ${label}`,
+          url: variantUrl,
+          sku: merchantItemId(product.productCode, label),
+          size: label,
+          offers: makeOffer(variantUrl, inStock),
+        }
+      }),
+      ...product.siblingProducts.map((sibling) => ({ url: absoluteUrl(productPath(sibling.slug, sibling.id)) })),
+    ],
+  } : {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    "@id": `${url}#product`,
+    ...productDetails,
+    url,
+    sku: merchantItemId(product.productCode),
+    ...(product.groupCode ? { inProductGroupWithID: groupId } : {}),
+    offers: makeOffer(url, totalStock > 0),
   }
 
   const breadcrumbs = breadcrumbJsonLd([
@@ -219,6 +249,7 @@ export default async function ProductPage({ params }: Props) {
       <ProductPageClient
         key={product.id}
         initialProduct={product}
+        initialSize={initialSize}
         collectionDiscount={data.collectionDiscount}
         autoDescription={autoDescription}
         imageAlt={seoName}

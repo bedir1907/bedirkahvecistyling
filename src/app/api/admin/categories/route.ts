@@ -32,6 +32,7 @@ export async function POST(request: Request) {
     })
 
     revalidatePath("/")
+    revalidatePath("/sitemap.xml")
     revalidatePath("/category/[slug]", "page")
 
     return NextResponse.json(category, { status: 201 })

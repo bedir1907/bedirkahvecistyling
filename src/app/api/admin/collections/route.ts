@@ -67,6 +67,7 @@ export async function POST(request: Request) {
     })
 
     revalidatePath("/")
+    revalidatePath("/sitemap.xml")
     revalidatePath("/collections/[slug]", "page")
     return NextResponse.json(collection, { status: 201 })
   } catch (error) {

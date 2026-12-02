@@ -70,6 +70,7 @@ export async function PATCH(request: Request, context: Context) {
     })
 
     revalidatePath("/")
+    revalidatePath("/sitemap.xml")
     revalidatePath("/collections/[slug]", "page")
     return NextResponse.json(collection)
   } catch (error) {
@@ -89,6 +90,7 @@ export async function DELETE(_: Request, context: Context) {
     await prisma.collection.delete({ where: { id: Number(id) } })
 
     revalidatePath("/")
+    revalidatePath("/sitemap.xml")
     revalidatePath("/collections/[slug]", "page")
     return NextResponse.json({ success: true })
   } catch (error) {

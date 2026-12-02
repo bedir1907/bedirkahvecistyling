@@ -186,6 +186,7 @@ export async function POST(request: Request) {
 
     revalidatePath(productPath(created.slug))
     revalidatePath("/")
+    revalidatePath("/sitemap.xml")
     revalidatePath("/category/[slug]", "page")
 
     return NextResponse.json(created)

@@ -33,7 +33,7 @@ export async function GET() {
             select: { url: true, isCover: true, sortOrder: true },
           },
           productVariants: {
-            select: { id: true, size: true, stock: true, sku: true },
+            select: { size: true, stock: true },
           },
         },
       }),
