@@ -31,15 +31,23 @@ export default function StoreNavbar() {
   const [mounted, setMounted] = useState(false)
   const [customer, setCustomer] = useState<Customer>(null)
   const [customerLoading, setCustomerLoading] = useState(true)
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const menuRef = useRef<HTMLDialogElement>(null)
 
   const cartCount = useCartStore((state) => state.getCartCount())
 
   useEffect(() => { setMounted(true) }, [])
-  useEffect(() => { setMobileMenuOpen(false) }, [pathname])
+  useEffect(() => { menuRef.current?.close() }, [pathname])
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    return () => { document.body.style.overflow = previousOverflow }
+  }, [menuOpen])
 
   useEffect(() => {
     if (searchOpen) setTimeout(() => searchInputRef.current?.focus(), 50)
@@ -48,7 +56,7 @@ export default function StoreNavbar() {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") { setSearchOpen(false); setMobileMenuOpen(false) }
+      if (e.key === "Escape") setSearchOpen(false)
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
@@ -79,6 +87,17 @@ export default function StoreNavbar() {
 
   function isActive(slug: string) { return pathname === `/category/${slug}` }
 
+  function openMenu() {
+    const menu = menuRef.current
+    if (!menu || menu.open) return
+    menu.showModal()
+    setMenuOpen(true)
+  }
+
+  function closeMenu() {
+    menuRef.current?.close()
+  }
+
   function handleSearchSubmit(e: React.FormEvent) {
     e.preventDefault()
     const q = searchQuery.trim()
@@ -97,8 +116,17 @@ export default function StoreNavbar() {
 
             {/* Sol */}
             <div className="flex items-center gap-3 md:gap-6 min-w-0">
-              <button type="button" onClick={() => setMobileMenuOpen(true)} className={`${iconBtn} lg:hidden`} aria-label="Menü">
-                <Menu size={18} />
+              <button
+                type="button"
+                onClick={openMenu}
+                className={`${iconBtn} sm:w-auto sm:gap-2 sm:px-3`}
+                aria-label="Menüyü aç"
+                aria-haspopup="dialog"
+                aria-expanded={menuOpen}
+                aria-controls="store-navigation"
+              >
+                <Menu size={18} aria-hidden="true" />
+                <span className="hidden text-sm font-medium sm:inline">Menü</span>
               </button>
 
               {/* Logo */}
@@ -112,24 +140,6 @@ export default function StoreNavbar() {
                   className="h-12 w-12 md:h-14 md:w-14 object-contain"
                 />
               </Link>
-
-              {/* Desktop nav */}
-              <nav className="hidden lg:flex items-center gap-5 xl:gap-6 text-[14px] font-medium">
-                <Link href="/" className={`transition whitespace-nowrap ${pathname === "/" ? "text-black" : "text-black/60 hover:text-black"}`}>
-                  Anasayfa
-                </Link>
-                <Link href="/category/new-season" className={`transition whitespace-nowrap ${pathname === "/category/new-season" ? "text-black" : "text-black/60 hover:text-black"}`}>
-                  Yeni Sezon
-                </Link>
-                <Link href="/category/indirimdekiler" className={`transition whitespace-nowrap ${pathname === "/category/indirimdekiler" ? "text-black" : "text-black/60 hover:text-black"}`}>
-                  İndirimdekiler
-                </Link>
-                {realCategories.map((cat) => (
-                  <Link key={cat.id} href={`/category/${cat.slug}`} className={`transition whitespace-nowrap ${isActive(cat.slug) ? "text-black" : "text-black/60 hover:text-black"}`}>
-                    {cat.name}
-                  </Link>
-                ))}
-              </nav>
             </div>
 
             {/* Sağ */}
@@ -146,83 +156,74 @@ export default function StoreNavbar() {
                 )}
               </Link>
               {!customerLoading && (
-                <Link href={customer ? "/hesabim" : "/giris"} className="hidden md:inline-flex items-center gap-2 h-10 px-4 border border-black/10 text-[13px] font-medium text-black/70 hover:border-black hover:bg-black hover:text-white transition">
-                  <User size={15} />
-                  {customer ? "Hesabım" : "Giriş"}
+                <Link
+                  href={customer ? "/hesabim" : "/giris"}
+                  aria-label={customer ? "Hesabım" : "Giriş"}
+                  className={`${iconBtn} md:w-auto md:gap-2 md:px-4`}
+                >
+                  <User size={15} aria-hidden="true" />
+                  <span className="hidden text-[13px] font-medium md:inline">{customer ? "Hesabım" : "Giriş"}</span>
                 </Link>
               )}
-            </div>
-          </div>
-
-          {/* Mobil scroll tab */}
-          <div className="lg:hidden pb-3 overflow-x-auto no-scrollbar">
-            <div className="flex items-center gap-2 min-w-max">
-              <Link href="/category/new-season" className={`whitespace-nowrap border px-3 py-1.5 text-xs font-medium transition ${pathname === "/category/new-season" ? "border-black bg-black text-white" : "border-black/10 bg-[#f5f3ee] text-black/70"}`}>
-                Yeni Sezon
-              </Link>
-              <Link href="/category/indirimdekiler" className={`whitespace-nowrap border px-3 py-1.5 text-xs font-medium transition ${pathname === "/category/indirimdekiler" ? "border-black bg-black text-white" : "border-black/10 bg-[#f5f3ee] text-black/70"}`}>
-                İndirimdekiler
-              </Link>
-              {realCategories.map((cat) => (
-                <Link key={cat.id} href={`/category/${cat.slug}`} className={`whitespace-nowrap border px-3 py-1.5 text-xs font-medium transition ${isActive(cat.slug) ? "border-black bg-black text-white" : "border-black/10 bg-[#f5f3ee] text-black/70"}`}>
-                  {cat.name}
-                </Link>
-              ))}
             </div>
           </div>
         </div>
       </header>
 
-      {/* Mobil menü */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm lg:hidden" onClick={() => setMobileMenuOpen(false)}>
-          <div className="absolute inset-y-0 left-0 w-[280px] bg-white flex flex-col shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-5 h-16 border-b border-black/8 shrink-0">
-              <Link href="/" onClick={() => setMobileMenuOpen(false)} className="inline-flex items-center" aria-label="Bedir Kahveci Styling ana sayfa">
-                <Image
-                  src="/bk-logo.svg"
-                  alt="Bedir Kahveci Styling"
-                  width={48}
-                  height={48}
-                  className="h-11 w-11 object-contain"
-                />
-              </Link>
-              <button type="button" onClick={() => setMobileMenuOpen(false)} className="w-9 h-9 flex items-center justify-center border border-black/10">
-                <X size={17} />
-              </button>
-            </div>
+      <dialog
+        ref={menuRef}
+        id="store-navigation"
+        aria-label="Mağaza menüsü"
+        onClose={() => setMenuOpen(menuRef.current?.open ?? false)}
+        onClick={(event) => { if (event.target === event.currentTarget) closeMenu() }}
+        className="fixed inset-y-0 left-0 right-auto m-0 h-dvh max-h-dvh w-80 max-w-[calc(100vw_-_2rem)] overflow-hidden bg-white p-0 text-black shadow-2xl backdrop:bg-black/40"
+      >
+        <div className="flex h-full flex-col">
+          <div className="flex items-center justify-between px-5 h-16 border-b border-black/8 shrink-0">
+            <Link href="/" onClick={closeMenu} className="inline-flex items-center" aria-label="Bedir Kahveci Styling ana sayfa">
+              <Image
+                src="/bk-logo.svg"
+                alt="Bedir Kahveci Styling"
+                width={48}
+                height={48}
+                className="h-11 w-11 object-contain"
+              />
+            </Link>
+            <button type="button" onClick={closeMenu} className={iconBtn} aria-label="Menüyü kapat">
+              <X size={17} aria-hidden="true" />
+            </button>
+          </div>
 
-            <nav className="flex-1 overflow-y-auto px-4 py-5 space-y-1">
-              <MobileLink href="/" label="Anasayfa" active={pathname === "/"} onClick={() => setMobileMenuOpen(false)} />
-              <MobileLink href="/category/new-season" label="Yeni Sezon" active={pathname === "/category/new-season"} onClick={() => setMobileMenuOpen(false)} />
-              <MobileLink href="/category/indirimdekiler" label="İndirimdekiler" active={pathname === "/category/indirimdekiler"} onClick={() => setMobileMenuOpen(false)} />
+          <nav aria-label="Mağaza bağlantıları" className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-4 py-5">
+            <MenuLink href="/" label="Anasayfa" active={pathname === "/"} onClick={closeMenu} />
+            <MenuLink href="/category/new-season" label="Yeni Sezon" active={pathname === "/category/new-season"} onClick={closeMenu} />
+            <MenuLink href="/category/indirimdekiler" label="İndirimdekiler" active={pathname === "/category/indirimdekiler"} onClick={closeMenu} />
 
-              {realCategories.length > 0 && (
-                <p className="px-3 pt-4 pb-1 text-[10px] uppercase tracking-widest text-gray-400 font-semibold">
-                  Kategoriler
-                </p>
+            {realCategories.length > 0 && (
+              <p className="px-3 pt-4 pb-1 text-[10px] uppercase tracking-widest text-gray-400 font-semibold">
+                Kategoriler
+              </p>
+            )}
+            {realCategories.map((cat) => (
+              <MenuLink key={cat.id} href={`/category/${cat.slug}`} label={cat.name} active={isActive(cat.slug)} onClick={closeMenu} />
+            ))}
+          </nav>
+
+          <div className="px-4 pb-6 pt-3 border-t border-black/8 space-y-2 shrink-0">
+            <Link href={customer ? "/hesabim" : "/giris"} onClick={closeMenu} className="flex items-center justify-center gap-2 w-full h-11 border border-black/10 text-sm font-medium hover:bg-gray-50 transition">
+              <User size={16} />
+              {customer ? "Hesabım" : "Giriş Yap"}
+            </Link>
+            <Link href="/cart" onClick={closeMenu} className="flex items-center justify-center gap-2 w-full h-11 bg-black text-white text-sm font-medium hover:opacity-90 transition">
+              <ShoppingBag size={16} />
+              Sepetim
+              {mounted && cartCount > 0 && (
+                <span className="bg-white text-black text-xs font-semibold px-1.5 py-0.5">{cartCount}</span>
               )}
-              {realCategories.map((cat) => (
-                <MobileLink key={cat.id} href={`/category/${cat.slug}`} label={cat.name} active={isActive(cat.slug)} onClick={() => setMobileMenuOpen(false)} />
-              ))}
-            </nav>
-
-            <div className="px-4 pb-6 pt-3 border-t border-black/8 space-y-2 shrink-0">
-              <Link href={customer ? "/hesabim" : "/giris"} onClick={() => setMobileMenuOpen(false)} className="flex items-center justify-center gap-2 w-full h-11 border border-black/10 text-sm font-medium hover:bg-gray-50 transition">
-                <User size={16} />
-                {customer ? "Hesabım" : "Giriş Yap"}
-              </Link>
-              <Link href="/cart" onClick={() => setMobileMenuOpen(false)} className="flex items-center justify-center gap-2 w-full h-11 bg-black text-white text-sm font-medium hover:opacity-90 transition">
-                <ShoppingBag size={16} />
-                Sepetim
-                {mounted && cartCount > 0 && (
-                  <span className="bg-white text-black text-xs font-semibold px-1.5 py-0.5">{cartCount}</span>
-                )}
-              </Link>
-            </div>
+            </Link>
           </div>
         </div>
-      )}
+      </dialog>
 
       {/* Arama modal */}
       {searchOpen && (
@@ -252,7 +253,7 @@ export default function StoreNavbar() {
   )
 }
 
-function MobileLink({ href, label, active, onClick }: {
+function MenuLink({ href, label, active, onClick }: {
   href: string
   label: string
   active: boolean
@@ -262,6 +263,7 @@ function MobileLink({ href, label, active, onClick }: {
     <Link
       href={href}
       onClick={onClick}
+      aria-current={active ? "page" : undefined}
       className={`block px-3 py-3 text-sm font-medium transition ${
         active ? "bg-black text-white" : "text-black/70 hover:bg-gray-50 hover:text-black"
       }`}
